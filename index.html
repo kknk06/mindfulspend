@@ -128,7 +128,15 @@
       document.addEventListener('click',e=>{const f=e.target.closest('[data-filter]');if(f){filter=f.dataset.filter;renderTransactions()}});
       document.addEventListener('submit',e=>{if(e.target.id==='budgetForm'){e.preventDefault();const n=Number($('#budgetInput').value);if(n>0){state.budget=n;save();shell();showToast('每月預算已更新')}}});
       document.addEventListener('change',async e=>{if(e.target.id==='wallpaperInput'){const file=e.target.files?.[0];if(!file)return;try{state.wallpaper=await compress(file,1400,.7);save();applyWallpaper();renderSettings();showToast('桌布已更新')}catch(err){showToast('圖片載入失敗，請重試')}}});
-      shell();
+      const authScreen=$('#authScreen'),mainApp=$('#mainApp');
+      function setAuthMode(mode){authMode=mode;$('#loginTab').classList.toggle('active',mode==='login');$('#registerTab').classList.toggle('active',mode==='register');$('#authSubmit').textContent=mode==='login'?'登入帳號':'建立帳號';$('#authPassword').autocomplete=mode==='login'?'current-password':'new-password';$('#authError').textContent=''}
+      $('#loginTab').addEventListener('click',()=>setAuthMode('login'));
+      $('#registerTab').addEventListener('click',()=>setAuthMode('register'));
+      async function api(url,options={}){const r=await fetch(url,{credentials:'same-origin',...options,headers:{...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'服務暫時無法使用');return data}
+      async function enterApp(user){authenticated=true;const remote=await api('/api/data');if(remote.state){state={...defaultState(),...remote.state}}else{state={...state,profile:{...state.profile,name:state.profile.name||user.email.split('@')[0]}};await api('/api/data',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({state})})}authScreen.hidden=true;mainApp.hidden=false;$('#mobileNav').hidden=false;shell()}
+      async function logout(){try{await api('/api/auth/logout',{method:'POST'});authenticated=false;mainApp.hidden=true;$('#mobileNav').hidden=true;authScreen.hidden=false;setAuthMode('login')}catch(e){showToast(e.message)}}
+      $('#authForm').addEventListener('submit',async e=>{e.preventDefault();const button=$('#authSubmit');button.disabled=true;$('#authError').textContent='';try{const result=await api('/api/auth/'+(authMode==='login'?'login':'register'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('#authEmail').value.trim(),password:$('#authPassword').value})});await enterApp(result.user)}catch(err){$('#authError').textContent=err.message}finally{button.disabled=false}});
+      (async()=>{try{const session=await api('/api/auth/me');if(session.user)await enterApp(session.user);else{mainApp.hidden=true;$('#mobileNav').hidden=true}}catch(e){mainApp.hidden=true;$('#mobileNav').hidden=true;$('#authError').textContent='無法連接伺服器，請稍後重新整理。'}})();
     })();
   </script>
 </body>
